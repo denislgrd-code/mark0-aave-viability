@@ -1,52 +1,60 @@
-# Mark 0 — Non-Ergodic Viability and Liquidation Cascades on Aave v2
+# Mark 0 — Viabilité non-ergodique et prédiction des liquidations sur Aave (v2 & v3)
 
-Empirical falsification test of a minimal non-ergodic credit-viability model (**Mark 0**) evaluated on 4 years of Ethereum on-chain lending data (**Aave v2**, 2021–2024: 1.38M raw events, 89,652 unique borrowers, 4.31M valid borrower-day observations).
+Étude empirique reproductible évaluant, sous protocole strict anti-*p-hacking*, la prédiction des liquidations à horizon 72h sur **Aave Ethereum** (18,04 millions d'observations emprunteur-jour, > 83 000 liquidations).
 
-## Core Hypothesis & Protocol
-Standard lending protocols monitor solvency via a static ratio (*Health Factor*, $HF_{i,t}$), while classical credit risk models rely on terminal Gaussian distance-to-default (Merton). **Mark 0** tests whether three biophysically inspired mechanisms improve out-of-sample 72h liquidation prediction:
-1. **Allostatic Load ($A_{i,t}$, Eq. 2):** Exponentially decaying memory ($\tau = 14$ days) of emergency defensive interventions (collateral top-ups or debt repayments when $HF_{i,t-1} < 1.25$).
-2. **Non-Ergodic First Passage (Eq. 3):** Path-dependent ruin probability over $H = 72\text{h}$ under heavy-tailed Student-$t$ returns ($\nu = 3.5$) calibrated on net balance-sheet volatility (collateral minus volatile debt).
-3. **Endogenous Cascade Coupling (Eq. 4):** Square-root price-impact feedback loop (Bouchaud) triggered by forced liquidations.
+## Synthèse des résultats
 
-**Strict Anti-Overfitting Discipline:** All structural parameters ($\tau, h_0, \nu, Y$) are frozen before evaluation. Models are calibrated on **2021–2022** and evaluated once on a strictly frozen **2023–2024** test window using **PR-AUC**, **Brier Score**, and a **7-day block bootstrap** ($B = 200$, validation threshold $p < 0.01$).
+L'étude comporte deux volets séquentiels pré-enregistrés :
+1. **Mark 0 v1 (Aave v2, Walk-Forward 2021–2024) :** Test d'un modèle couplant premier passage Student-$t$, charge allostatique ($A_{i,t}$) et cascade endogène.
+2. **Mark 0.2 (Aave v3, Réplication vierge hors-protocole 2023–2026) :** Entraînement gelé sur Aave v2 complet (8,45 M obs., 42 299 liquidations) et évaluation unique sur Aave v3 (9,59 M obs., 41 329 liquidations) avec variables découplées ($\ln HF$, volatilité nette du bilan $\hat{\sigma}_{\text{net}}$, charge allostatique $\ln(1 + A_{i,t})$).
 
-## Main Results (Frozen Test: 2023–2024)
+### Résultats Mark 0.2 — Test vierge sur Aave v3 (Bootstrap par blocs de 7 jours, $B = 500$)
 
-| Model | PR-AUC (Test) | Brier Score (Test) | vs. Baseline 1 ($\Delta$ PR-AUC) | Block Bootstrap $p$-value |
-| :--- | :---: | :---: | :---: | :---: |
-| **Baseline 1: Static HF** | `0.00227` | `0.001127` | — | — |
-| **Baseline 2: Gaussian Merton (Net Vol)** | `0.00176` | `0.001168` | `-0.00051` | — |
-| Mark 0 (A): Student-$t$ First Passage | `0.00180` | `0.001169` | `-0.00047` | — |
-| **Mark 0 (B1): Static HF + Allostatic Load** | **`0.00285`** | **`0.001127`** | **`+0.00058` (+25.6%)** | `0.110` |
-| Mark 0 (B2): First Passage + Allostatic Load | `0.00188` | `0.001162` | `-0.00039` | — |
-| Mark 0 (C): First Passage + Cascade | `0.00181` | `0.001171` | `-0.00046` | — |
-| **Mark 0 (Full): Eq. 2 + Eq. 3 + Eq. 4** | `0.00185` | `0.001164` | `-0.00042` | `0.970` |
+| Modèle | Variables | PR-AUC (v3) | Brier Score | $\Delta$ PR-AUC vs M0 | $p$-value (vs M0) | $p$-value (vs M1) |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: |
+| **M0 — Baseline 1** | $\ln(HF)$ seul | `0.022551` | `0.004278` | Référence | — | — |
+| **M1 — Baseline 2** | $\ln(HF) + \hat{\sigma}_{\text{net}}$ | **`0.042548`** | `0.004286` | **+88,68 %** | **`0.0020`** | — |
+| **M2 — Allostasie** | $\ln(HF) + \ln(1 + A_{i,t})$ | `0.022084` | `0.004278` | -2,07 % | `1.0000` | — |
+| **M3 — Complet découplé** | $\ln(HF) + \hat{\sigma}_{\text{net}} + \ln(1 + A_{i,t})$ | `0.039281` | `0.004286` | +74,19 % *(-7,68 % vs M1)* | `0.0020` | `1.0000` |
 
-*Base rate (72h liquidation frequency on 2023–2024 test set): `0.00111` (2,228 events over 2,002,997 observations).*
+* **Verdict binaire pré-enregistré (Mark 0.2) : FALSIFIÉ** sur la charge allostatique $A_{i,t}$ (critère : M3 > M0 et M3 > M1 au seuil $p < 0{,}01$).
+* **Résultat positif majeur hors-protocole :** Le découplage de la solvabilité instantanée ($\ln HF$) et de la volatilité nette du bilan ($\hat{\sigma}_{\text{net}}$) améliore la PR-AUC de **+88,68 %** sur un protocole jamais vu à l'entraînement (`IC95% [+0.0089, +0.0329]`, $p = 0{,}0020$).
 
-### Verdict: Falsified under Pre-Registered Criteria
-Under our pre-registered binary rule ($p < 0.01$ against both baselines with $\ge 2$ positive ablations), **Mark 0 (Full) is falsified**:
-* **Volatility-normalized models underperform in calm/bull regimes:** Dividing $\ln(HF)$ by noisy local net volatility degrades ranking relative to static $HF$ (both Merton and Student-$t$ First Passage drop from `0.00227` to `~0.00180`).
-* **Allostatic Load ($A_{i,t}$) is the sole consistent positive signal:** Adding $A_{i,t}$ to static $HF$ lifts out-of-sample PR-AUC by **+25.6%** (`0.00227` $\to$ `0.00285`) with no Brier degradation, though block-bootstrap significance ($p = 0.110$) remains above the strict $0.01$ threshold due to temporal clustering of liquidations.
-* **Cascade coupling remains inactive** during the 2023–2024 bull regime lacking systemic drawdowns comparable to May 2021 or June 2022.
+### Rappel Mark 0 v1 — Aave v2 (Test gelé 2023–2024, 2,00 M obs., 2 228 liquidations)
 
-![Precision-Recall Curves](figures/fig1_pr_curves.png)
-![Ablation and Bootstrap](figures/fig2_ablation_bootstrap.png)
+| Modèle | PR-AUC (v2) | Brier Score | Verdict |
+| :--- | :---: | :---: | :--- |
+| Baseline 1 ($HF$ statique) | `0.00227` | `0.001127` | Référence |
+| $HF$ + Charge allostatique ($A_{i,t}$) | `0.00285` (+25,6 %) | `0.001127` | Non significatif ($p = 0{,}110$) |
+| Mark 0 v1 (Complet, ratio $\ln(HF)/\hat{\sigma}$ + cascade) | `0.00185` (-18,5 %) | — | Falsifié ($p = 0{,}970$) |
 
-## Reproducibility Pipeline
-```bash
-# 1. Create environment
-conda create -n living_market python=3.11 -y
-conda activate living_market
-pip install -r requirements.txt
+---
 
-# 2. Fetch raw data (Binance 1h prices + HyperSync Aave v2 logs)
-export HYPERSYNC_API_TOKEN="your_token_here"
-python src/01_fetch_prices.py
-python src/01b_fetch_aave.py
+## Enseignements clés
 
-# 3. Decode events, replay balances (Numba), evaluate & generate figures
-python src/02_decode_aave.py
-python src/03_build_panel.py
-python src/05_mark0_full_bootstrap.py
-python src/06_generate_figures.py
+1. **Pourquoi le proxy on-chain de charge allostatique ($A_{i,t}$) échoue sur Aave v3 :** Le gain de +25,6 % observé sur Aave v2 ($p = 0{,}110$) ne généralise pas. Sur Aave v3, compter les réinjections de collatéral ou remboursements sous $HF < 1{,}25$ agrège deux populations opposées : des emprunteurs contraints en voie d'épuisement et des **automates de gestion active** (bots / coffres type DeFi Saver) qui défendent mécaniquement leur position et subissent moins de liquidations que les comptes passifs.
+2. **Pourquoi la volatilité nette découplée transfère massivement (+88,7 %) :** La dégradation constatée en v1 provenait du ratio rigide $\ln(HF)/\hat{\sigma}$ en régime calme, non de la volatilité elle-même. Traitée séparément, l'exposition nette du bilan à la volatilité (incluant positions *long*, *short* et couvertes) corrige l'aveuglement du *Health Factor* statique au risque de trajectoire.
+3. **Discipline anti-*p-hacking* :** Les paramètres structurels ($\tau = 14\text{ j}$, $h_0 = 1{,}25$) et les poids de la régression ont été figés sur Aave v2 avant toute exécution sur Aave v3. Aucune retouche n'a été effectuée après lecture des scores v3.
+
+---
+
+## Architecture du dépôt
+
+```text
+living_market/
+├── src/
+│   ├── 01_fetch_prices.py          # Prix horaires Binance (ETH/BTC, 2021–2024)
+│   ├── 01b_fetch_aave.py           # Extraction logs Aave v2 (HyperSync)
+│   ├── 02_decode_aave.py           # Décodage ABI Aave v2 (5 actifs majeurs)
+│   ├── 03_build_panel.py           # Replay chronologique Numba -> panel v2
+│   ├── 04_evaluate_mark0.py        # Évaluation v1 (baselines + premier passage)
+│   ├── 05_mark0_full_bootstrap.py  # Évaluation v1 complète + bootstrap 7j
+│   ├── 06_generate_figures.py      # Génération figures v1 (PNG/PDF)
+│   ├── 07_fetch_aave_v3.py         # Extraction par tranches Aave v3 (HyperSync)
+│   ├── 08_decode_and_panel_v3.py   # Prix 2023–2026, décodage v3 & replay Numba
+│   └── 09_evaluate_mark02_v3.py    # Test vierge Mark 0.2 (train v2 -> test v3)
+├── figures/                        # Courbes PR et ablations bootstrap
+├── results/
+│   ├── metrics_summary.csv         # Résultats Mark 0 v1 (Aave v2)
+│   └── mark02_v3_metrics.csv       # Résultats Mark 0.2 (Aave v3)
+└── requirements.txt
